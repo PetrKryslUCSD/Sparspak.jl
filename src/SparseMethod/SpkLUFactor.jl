@@ -26,12 +26,7 @@ using ..SpkSpdMMops: _mmpyi!, _assmb!, _luswap!, _ldindx!, _igathr!, _gemm!, _tr
 #                          cholesky factor.
 #      unz - on output, contains the upper half of the
 #                          cholesky factor.
-#      iflag - error flag.
-#                              0: successful factorization.
-# - 1: nonpositive diagonal encountered,
-#                                 matrix is not positive definite.
-# - 2: insufficient working storage
-#                                 [temp(*)].
+#      Return zero on success or the first zero pivot index in the ordered system.
 #      ipvt - row pivoting information.
 # #
 #  local variables:
@@ -70,7 +65,7 @@ function _lufactor!(n::IT, nsuper::IT, xsuper::Vector{IT}, snode::Vector{IT}, xl
     link = zeros(IT, nsuper)
     lngth = zeros(IT, nsuper)
 #
-    iflag = zero(IT);   tmpsiz = zero(IT)
+    tmpsiz = zero(IT)
 #   Initialization
     for i in 1:nsuper
         link[i] = 0
@@ -196,9 +191,7 @@ function _lufactor!(n::IT, nsuper::IT, xsuper::Vector{IT}, snode::Vector{IT}, xl
 #                       General sparse cmod(jsup, ksup). compute cmod
 #                       (jsup, ksup) update in work storage.
                         store = klen * nups
-                        if  (store > tmpsiz)
-                            iflag = - 2
-                        end
+                        store <= tmpsiz || error(lazy"Insufficient LU update storage: $store > $tmpsiz")
 #                       Gather indices of ksup relative to jsup.
                         _igathr!(klen, view(lindx, kxpnt:length(lindx)), map, relind)
                         _gemm!('n', 't', klen, nups, nk, -ONE, view(lnz, klpnt:length(lnz)), ksuplen, view(unz, kupnt:length(unz)), ksuplen - nk, zero(FT), vtemp, klen)
@@ -227,9 +220,10 @@ function _lufactor!(n::IT, nsuper::IT, xsuper::Vector{IT}, snode::Vector{IT}, xl
 #           Next updating supernode (ksup).
         end
 #       Apply partial lu to the diagonal block.
-        iflag = _getrf!(nj, nj, view(lnz, jlpnt:length(lnz)), jlen, view(ipvt, fj:length(ipvt)))
-        if  (iflag != 0)
-            iflag = - 1
+        info = _getrf!(nj, nj, view(lnz, jlpnt:length(lnz)), jlen, view(ipvt, fj:length(ipvt)))
+        if info != 0
+            info > 0 && return IT(fj + info - 1)
+            error(lazy"LU block factorization rejected argument $(-info)")
         end
 #       Update columns.
         _trsm!('r', 'u', 'n', 'n', jlen - nj, nj, ONE, view(lnz, jlpnt:length(lnz)), jlen, view(lnz, (jlpnt + nj):length(lnz)), jlen)
@@ -251,7 +245,7 @@ function _lufactor!(n::IT, nsuper::IT, xsuper::Vector{IT}, snode::Vector{IT}, xl
         end
     end
 
-    return iflag
+    return zero(IT)
 end
 
 

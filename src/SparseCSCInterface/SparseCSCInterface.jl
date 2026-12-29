@@ -213,7 +213,9 @@ If   `factorize==false`,   ordering,    symbolic   factorization   and
 factorization are delayed to a subsequent call to `sparspaklu!`.
 
 Returns  a  `SparseSolver` instance in the respective state, 
-which has methods for `LinearAlgebra.ldiv!` and "backslash".
+which has methods for `LinearAlgebra.ldiv!` and "backslash". A zero pivot within
+a supernode throws `LinearAlgebra.ZeroPivotException`, even if the full matrix
+is nonsingular.
 """
 function sparspaklu(m::SparseArrays.SparseMatrixCSC{FT,IT};factorize=true) where {FT,IT}
     lu=SparseSolver(m)
@@ -231,7 +233,8 @@ end
     sparspaklu!(lu::SparseSolver, m::SparseMatrixCSC; allow_pattern_change=true) -> lu::SparseSolver
 
 Calculate LU factorization of a sparse matrix `m`, reusing ordering and symbolic
-factorization `lu`, if that was previously calculated.
+factorization `lu`, if that was previously calculated. A zero pivot within a
+supernode throws `LinearAlgebra.ZeroPivotException`.
 
 If `allow_pattern_change = true` (the default) the sparse matrix `m` may have a nonzero pattern
 different to that of the matrix used to create the LU factorization `lu`, in which case the ordering

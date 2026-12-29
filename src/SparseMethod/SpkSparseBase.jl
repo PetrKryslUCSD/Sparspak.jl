@@ -25,9 +25,7 @@ xsuper - the supernode structure. The i - th supernode consists
               of columns xsuper(i), xsuper(i) + 1, ... xsuper(i + 1) - 1.0
               ie.  maps a supernode to it"s first column
 
-errflag - an error flag. If a zero diagonal element is detected
-              during the factorization, errflag is set to - 1.0
-              If no errors are detected, errflag will be 0.0
+errflag - the first zero pivot index in the ordered system, or zero on success.
 
 (xlindx, lindx) - a pair of arrays containing the row subscripts of
               the first columns of the supernodes. The row subscripts
@@ -87,6 +85,7 @@ by Prentice - Hall, 1981.0
 """
 module SpkSparseBase
 
+using LinearAlgebra: ZeroPivotException
 using ..SpkOrdering: Ordering
 using ..SpkGraph: Graph, makestructuresymmetric
 using ..SpkETree: ETree, _getetree!, _getpostorder!
@@ -383,10 +382,7 @@ function _factor!(s::_SparseBase{IT, FT}) where {IT, FT}
 
     s.errflag = _lufactor!(s.n, s.nsuper, s.xsuper, s.snode, s.xlindx, s.lindx, s.xlnz, s.lnz, s.xunz, s.unz, s.ipiv)
 
-    if (s.errflag != 0)
-        error("An empty problem. No matrix.")
-        return false
-    end
+    s.errflag == 0 || throw(ZeroPivotException(s.errflag))
     return true
 end
 
