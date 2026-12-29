@@ -273,6 +273,7 @@ module csc_lu_zero_pivot
         @testset "Eager and deferred factorization" begin
             for M in (A, SparseMatrixCSC{Float64, Int32}(A), BigFloat.(A))
                 @test_throws ZeroPivotException(1) sparspaklu(M)
+                @test !issuccess(sparspaklu(M; check = false))
             end
             @test_throws ZeroPivotException sparspaklu(spdiagm(0 => [1.0, 0.0]))
             @test_throws ZeroPivotException sparspaklu(spzeros(1, 1))
@@ -281,6 +282,10 @@ module csc_lu_zero_pivot
             end
 
             F = sparspaklu(A; factorize = false)
+            @test !issuccess(F)
+            @test sparspaklu!(F, A; check = false) === F
+            @test !issuccess(F)
+            @test_throws ZeroPivotException(1) F \ b
             @test_throws ZeroPivotException(1) sparspaklu!(F, A)
             @test_throws ZeroPivotException(1) solve!(F, copy(b))
             @test_throws ZeroPivotException(1) F \ b
@@ -297,6 +302,9 @@ module csc_lu_zero_pivot
             end
             S = SparseSolver(p)
             @test findorder!(S) && symbolicfactor!(S) && inmatrix!(S)
+            @test !factor!(S; check = false)
+            @test !issuccess(S)
+            @test inmatrix!(S)
             @test_throws ZeroPivotException(1) factor!(S)
             @test_throws ErrorException("Sequence error. Factorization not done yet.") triangularsolve!(S)
             @test_throws ZeroPivotException(1) solve!(S)
@@ -310,9 +318,15 @@ module csc_lu_zero_pivot
                 zero_diagonal[i, i] = 0.0
             end
             @test nnz(zero_diagonal) == nnz(shifted)
+            @test issuccess(F)
+            @test sparspaklu!(F, zero_diagonal; allow_pattern_change = false, check = false) === F
+            @test !issuccess(F)
+            @test_throws ErrorException sparspaklu!(F, A; allow_pattern_change = false, check = false)
+            @test issuccess(sparspaklu!(F, shifted; check = false))
             @test_throws ZeroPivotException(1) sparspaklu!(F, zero_diagonal; allow_pattern_change = false)
             @test_throws ZeroPivotException(1) F \ b
             @test sparspaklu!(F, shifted; allow_pattern_change = false) === F
+            @test issuccess(F)
 
             B = hcat(b, 2b)
             Y = similar(B)

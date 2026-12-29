@@ -374,7 +374,7 @@ end
 # computes and L U factorization of the matrix stored in the
 # solver object s. The components of the solver object are described
 #  in the comments at the beginning of this module.
-function _factor!(s::_SparseBase{IT, FT}) where {IT, FT}
+function _factor!(s::_SparseBase{IT, FT}; check = true) where {IT, FT}
     if (s.n == 0)
         error("An empty problem. No matrix.")
         return false
@@ -382,8 +382,8 @@ function _factor!(s::_SparseBase{IT, FT}) where {IT, FT}
 
     s.errflag = _lufactor!(s.n, s.nsuper, s.xsuper, s.snode, s.xlindx, s.lindx, s.xlnz, s.lnz, s.xunz, s.unz, s.ipiv)
 
-    s.errflag == 0 || throw(ZeroPivotException(s.errflag))
-    return true
+    check && !iszero(s.errflag) && throw(ZeroPivotException(s.errflag))
+    return iszero(s.errflag)
 end
 
 

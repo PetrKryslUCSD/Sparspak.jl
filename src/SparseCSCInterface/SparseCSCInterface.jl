@@ -204,7 +204,15 @@ end
 # SparspakLU
 
 """
-    sparspaklu(m::SparseMatrixCSC; factorize=true) -> lu::SparseSolver
+    LinearAlgebra.issuccess(lu::SparseSolver)
+
+Return `true` if numerical factorization completed successfully. A deferred
+or failed factorization returns `false`.
+"""
+LinearAlgebra.issuccess(lu::SparseSolver) = lu._factordone
+
+"""
+    sparspaklu(m::SparseMatrixCSC; factorize=true, check=true) -> lu::SparseSolver
 
 If `factorize==true`, calculate LU factorization using Sparspak. Steps
 are `findorder`, `symbolicfactor`, `factor`.
@@ -215,26 +223,29 @@ factorization are delayed to a subsequent call to `sparspaklu!`.
 Returns  a  `SparseSolver` instance in the respective state, 
 which has methods for `LinearAlgebra.ldiv!` and "backslash". A zero pivot within
 a supernode throws `LinearAlgebra.ZeroPivotException`, even if the full matrix
-is nonsingular.
+is nonsingular. With `check=false`, inspect `LinearAlgebra.issuccess(lu)` before
+solving. A zero pivot returns an unsuccessful factorization.
 """
-function sparspaklu(m::SparseArrays.SparseMatrixCSC{FT,IT};factorize=true) where {FT,IT}
+function sparspaklu(m::SparseArrays.SparseMatrixCSC{FT, IT}; factorize = true, check = true) where {FT, IT}
     lu=SparseSolver(m)
     if factorize
         findorder!(lu) || error("Finding Order.")
         symbolicfactor!(lu) || error("Symbolic Factorization.")
         inmatrix!(lu) || error("Matrix input.")
-        factor!(lu) || error("Numerical Factorization.")
+        factor!(lu; check)
     end
     lu
 end
 
 
 """
-    sparspaklu!(lu::SparseSolver, m::SparseMatrixCSC; allow_pattern_change=true) -> lu::SparseSolver
+    sparspaklu!(lu::SparseSolver, m::SparseMatrixCSC; allow_pattern_change=true, check=true) -> lu::SparseSolver
 
 Calculate LU factorization of a sparse matrix `m`, reusing ordering and symbolic
 factorization `lu`, if that was previously calculated. A zero pivot within a
-supernode throws `LinearAlgebra.ZeroPivotException`.
+supernode throws `LinearAlgebra.ZeroPivotException` by default. With
+`check=false`, use `LinearAlgebra.issuccess(lu)` to check for a zero pivot
+before solving. A later call can reuse the symbolic factorization.
 
 If `allow_pattern_change = true` (the default) the sparse matrix `m` may have a nonzero pattern
 different to that of the matrix used to create the LU factorization `lu`, in which case the ordering
@@ -247,7 +258,7 @@ If `lu` has not been factorized (ie it has just been created with option `factor
 `lu` is always updated from `m` and `allow_pattern_change` is ignored.
 
 """
-function sparspaklu!(lu::SparseSolver{IT,FT}, m::SparseArrays.SparseMatrixCSC{FT,IT}; allow_pattern_change=true) where {FT,IT}
+function sparspaklu!(lu::SparseSolver{IT, FT}, m::SparseArrays.SparseMatrixCSC{FT, IT}; allow_pattern_change = true, check = true) where {FT, IT}
    
     pattern_changed = (SparseArrays.getcolptr(m) != SparseArrays.getcolptr(lu.p)) || (SparseArrays.getrowval(m) != SparseArrays.getrowval(lu.p))
 
@@ -266,7 +277,7 @@ function sparspaklu!(lu::SparseSolver{IT,FT}, m::SparseArrays.SparseMatrixCSC{FT
     lu._factordone = false
     lu._trisolvedone = false
     inmatrix!(lu) || error("Matrix input.")
-    factor!(lu) || error("Numerical Factorization.")
+    factor!(lu; check)
     lu
 end
 
