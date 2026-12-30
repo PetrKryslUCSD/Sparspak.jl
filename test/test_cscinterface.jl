@@ -362,3 +362,25 @@ module csc_lu_zero_pivot
         end
     end
 end # module
+
+module csc_interval_solve
+    using IntervalArithmetic: bounds, emptyinterval, isempty_interval, interval, isnai, nai
+    using LinearAlgebra: issuccess
+    using SparseArrays: spdiagm
+    using Sparspak: sparspaklu
+    using Test
+
+    @testset "Interval sparse LU" begin
+        F = sparspaklu(spdiagm(0 => [interval(2.0)]))
+        @test bounds(only(F \ [interval(-2.0, 4.0)])) == (-1.0, 2.0)
+        @test bounds(only(F \ [interval(0.0, Inf)])) == (0.0, Inf)
+        @test isempty_interval(only(F \ [emptyinterval(Float64)]))
+        @test isnai(only(F \ [nai()]))
+
+        F = sparspaklu(spdiagm(0 => [complex(interval(2.0), interval(0.0))]))
+        x = only(F \ [complex(interval(-2.0, 4.0), interval(0.0))])
+        @test bounds(real(x)) == (-1.0, 2.0)
+        @test bounds(imag(x)) == (0.0, 0.0)
+        @test !issuccess(sparspaklu(spdiagm(0 => [interval(0.0)]); check = false))
+    end
+end

@@ -1,5 +1,8 @@
 module GenericBlasLapackFragments
 
+_iszero(x) = iszero(x)
+_isone(x) = isone(x)
+
 #
 # This module provides generic implementations of those parts of the BLAS/LAPACK
 # API which are used in Sparspak.jl. 
@@ -81,7 +84,7 @@ function ggetrf!(m,n,a::AbstractVector{FT},lda,ipiv) where FT
                 end
             end
             ipiv[k] = kp
-            if !iszero(A[kp,k])
+            if !_iszero(A[kp,k])
                 if k != kp
                     # Interchange
                     for i = 1:n
@@ -129,12 +132,12 @@ function ggemm!(transA,transB,m,n,k,alpha,a::AbstractVector{T},lda,b::AbstractVe
     # skip the iput tests
     
     
-    if m==0 || n==0 || ( (iszero(alpha) || k==0) && isone(beta))
+    if m==0 || n==0 || ( (_iszero(alpha) || k==0) && _isone(beta))
         return
     end
     
-    if iszero(alpha)
-        if iszero(beta)
+    if _iszero(alpha)
+        if _iszero(beta)
             for i=1:n*m
                 C[i]=zeroT
             end
@@ -150,11 +153,11 @@ function ggemm!(transA,transB,m,n,k,alpha,a::AbstractVector{T},lda,b::AbstractVe
         if nota
             #  C := alpha*A*B + beta*C.
             for j = 1:n # DO 90
-                if iszero(beta)
+                if _iszero(beta)
                     for i=1:m
                         C[i,j] = zeroT
                     end
-                elseif !isone(beta)
+                elseif !_isone(beta)
                     for i=1:m
                         C[i,j] *= beta
                     end
@@ -174,7 +177,7 @@ function ggemm!(transA,transB,m,n,k,alpha,a::AbstractVector{T},lda,b::AbstractVe
                     for l=1:k
                         temp += A[l,i]*B[l,j]
                     end
-                    if beta==zeroT
+                    if _iszero(beta)
                         C[i,j] = alpha*temp
                     else
                         C[i,j] = alpha*temp + beta*C[i,j]
@@ -186,11 +189,11 @@ function ggemm!(transA,transB,m,n,k,alpha,a::AbstractVector{T},lda,b::AbstractVe
         if nota
             #   C := alpha*A*B**T + beta*C
             for j=1:n
-                if iszero(beta)
+                if _iszero(beta)
                     for i=1:m
                         C[i,j] = zeroT
                     end
-                elseif !isone(beta)
+                elseif !_isone(beta)
                     for i=1:m
                         C[i,j] = beta*C[i,j]
                     end
@@ -210,7 +213,7 @@ function ggemm!(transA,transB,m,n,k,alpha,a::AbstractVector{T},lda,b::AbstractVe
                     for l=1:k
                         temp +=  A[l,i]*B[j,l]
                     end
-                    if iszero(beta)
+                    if _iszero(beta)
                         C[i,j] = alpha*temp
                     else
                         C[i,j] = alpha*temp + beta*C[i,j]
@@ -314,7 +317,7 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
     
     # skip input check
     
-    if iszero(alpha)
+    if _iszero(alpha)
         for i=1:m*n
             B[i]=zeroT
         end
@@ -326,13 +329,13 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
             # form  B := alpha*inv( A )*B.
             if upper
                 for j=1:n
-                    if !isone(alpha)
+                    if !_isone(alpha)
                         for i=1:m
                             B[i,j] *= alpha
                         end
                     end
                     for k=m:-1:1
-                        if !iszero(B[k,j])
+                        if !_iszero(B[k,j])
                             if nounit
                                 B[k,j] /= A[k,k]
                             end
@@ -344,13 +347,13 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
                 end
             else # !upper
                 for j=1:n
-                    if !isone(alpha)
+                    if !_isone(alpha)
                         for i=1:m
                             B[i,j] *= alpha
                         end
                     end
                     for k=1:m
-                        if !iszero(B[k,j])
+                        if !_iszero(B[k,j])
                             if nounit
                                 B[k,j] /= A[k,k]
                             end
@@ -397,13 +400,13 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
             #    form  B := alpha*B*inv( A ).
             if upper
                 for j=1:n
-                    if !isone(alpha)
+                    if !_isone(alpha)
                         for i=1:m
                             B[i,j] = alpha*B[i,j]
                         end
                     end
                     for k=1:j-1
-                        if !iszero(A[k,j])
+                        if !_iszero(A[k,j])
                             for i=1:m
                                 B[i,j] -= A[k,j]*B[i,k]
                             end
@@ -418,13 +421,13 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
                 end
             else #!upper
                 for j=n:-1:1
-                    if !isone(alpha)
+                    if !_isone(alpha)
                         for i=1:m
                             B[i,j] *= alpha
                         end
                     end
                     for k=j+1:n
-                        if !iszero(A[k,j])
+                        if !_iszero(A[k,j])
                             for i=1:m
                                 B[i,j] -= A[k,j]*B[i,k]
                             end
@@ -449,14 +452,14 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
                         end
                     end
                     for j=1:k-1
-                        if !iszero(A[j,k])
+                        if !_iszero(A[j,k])
                             temp = A[j,k]
                             for i=1:m
                                 B[i,j] -= temp*B[i,k]
                             end
                         end
                     end
-                    if !isone(alpha)
+                    if !_isone(alpha)
                         for i=1:m
                             B[i,k] *= alpha
                         end
@@ -471,14 +474,14 @@ function gtrsm!(side,uplo,transA,diag, m,n,alpha,a::AbstractVector{T}, lda, b::A
                         end
                     end
                     for j=k+1:n
-                        if !iszero(A[j,k])
+                        if !_iszero(A[j,k])
                             temp = A[j,k]
                             for i=1:m
                                 B[i,j] -=  temp*B[i,k]
                             end
                         end
                     end
-                    if !isone(alpha)
+                    if !_isone(alpha)
                         for i=1:m
                             B[i,k] *= alpha
                         end
