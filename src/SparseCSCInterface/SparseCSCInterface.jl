@@ -192,11 +192,19 @@ end
 Solves linear system defined with sparse solver and provides the solution in rhs.
 """
 function solve!(s::SparseSolver{IT,FT}, rhs) where {IT,FT}
+    return _solve!(s, rhs, rhs)
+end
+
+function _solve!(s::SparseSolver, rhs, dest)
+    if !s._inmatrixdone && !iszero(s.slvr.errflag)
+        throw(LinearAlgebra.ZeroPivotException(s.slvr.errflag))
+    end
     findorder!(s) || error("Finding Order.")
     symbolicfactor!(s) || error("Symbolic Factorization.")
     inmatrix!(s) || error("Matrix input.")
     factor!(s) || error("Numerical Factorization.")
-    triangularsolve!(s,rhs) || error("Triangular Solve.")
+    dest === rhs || (dest .= rhs)
+    triangularsolve!(s, dest) || error("Triangular Solve.")
     return true
 end
 
@@ -287,10 +295,13 @@ end
 Left division for SparseSolver.
 
 The solution is returned in `u`. The right hand side vector is `v`.
+A zero pivot throws `ZeroPivotException` before writing to `u`.
+After a failed factorization, call `sparspaklu!` with an updated matrix before solving.
 """
 function LinearAlgebra.ldiv!(u, lu::SparseSolver{IT,FT}, v) where {IT,FT}
-    u.=v
-    return LinearAlgebra.ldiv!(lu, u)
+    _solve!(lu, v, u) || error("Triangular Solve.")
+    lu._trisolvedone = false
+    return u
 end
 
 """
@@ -301,9 +312,7 @@ Overwriting left division for SparseSolver.
 The solution is returned in `v`, which is also the right hand side vector.
 """
 function LinearAlgebra.ldiv!(lu::SparseSolver{IT,FT}, v) where {IT,FT}
-    solve!(lu, v) || error("Triangular Solve.")
-    lu._trisolvedone = false
-    v
+    return LinearAlgebra.ldiv!(v, lu, v)
 end
 
 """

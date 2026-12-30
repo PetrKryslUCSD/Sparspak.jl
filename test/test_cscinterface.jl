@@ -294,6 +294,26 @@ module csc_lu_zero_pivot
             @test_throws ZeroPivotException(1) F \ (2b)
         end
 
+        @testset "Failed solve preserves the destination" begin
+            bad = copy(shifted)
+            for i in axes(bad, 1)
+                bad[i, i] = 0
+            end
+            F = sparspaklu(bad; factorize = false)
+            dest = fill(-42.0, length(b))
+            @test_throws ZeroPivotException(1) ldiv!(dest, F, b)
+            @test dest == fill(-42.0, length(b))
+            @test !issuccess(F)
+
+            # The matrix is numerically valid now, but the failed factorization
+            # must remain failed until explicitly refactorized.
+            copyto!(nonzeros(bad), nonzeros(shifted))
+            @test_throws ZeroPivotException(1) ldiv!(dest, F, 2b)
+            @test dest == fill(-42.0, length(b))
+            @test issuccess(sparspaklu!(F, bad; check = false))
+            @test ldiv!(dest, F, b) ≈ x
+        end
+
         @testset "Staged Problem interface" begin
             p = Sparspak.Problem.Problem(4, 4)
             insparse!(p, A)
