@@ -15,10 +15,13 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 [weakdeps]
 IntervalArithmetic = "d1acc4aa-44c8-5952-acd4-ba5d80a2a253"
 
+[extras]
+IntervalArithmetic = "d1acc4aa-44c8-5952-acd4-ba5d80a2a253"
+
 [extensions]
 SparspakIntervalArithmeticExt = "IntervalArithmetic"
 
 [compat]
-IntervalArithmetic = "0.22, 0.23, 1"
+IntervalArithmetic = "0.22.3, 0.23, 1"
 OffsetArrays = "^1.11"
 julia = "^1.10"

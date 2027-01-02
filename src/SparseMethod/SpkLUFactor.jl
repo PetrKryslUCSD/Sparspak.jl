@@ -191,7 +191,7 @@ function _lufactor!(n::IT, nsuper::IT, xsuper::Vector{IT}, snode::Vector{IT}, xl
 #                       General sparse cmod(jsup, ksup). compute cmod
 #                       (jsup, ksup) update in work storage.
                         store = klen * nups
-                        store <= tmpsiz || error(lazy"Insufficient LU update storage: $store > $tmpsiz")
+                        store <= tmpsiz || error("Insufficient LU update storage: $store > $tmpsiz")
 #                       Gather indices of ksup relative to jsup.
                         _igathr!(klen, view(lindx, kxpnt:length(lindx)), map, relind)
                         _gemm!('n', 't', klen, nups, nk, -ONE, view(lnz, klpnt:length(lnz)), ksuplen, view(unz, kupnt:length(unz)), ksuplen - nk, zero(FT), vtemp, klen)
@@ -223,7 +223,7 @@ function _lufactor!(n::IT, nsuper::IT, xsuper::Vector{IT}, snode::Vector{IT}, xl
         info = _getrf!(nj, nj, view(lnz, jlpnt:length(lnz)), jlen, view(ipvt, fj:length(ipvt)))
         if info != 0
             info > 0 && return IT(fj + info - 1)
-            error(lazy"LU block factorization rejected argument $(-info)")
+            error("LU block factorization rejected argument $(-info)")
         end
 #       Update columns.
         _trsm!('r', 'u', 'n', 'n', jlen - nj, nj, ONE, view(lnz, jlpnt:length(lnz)), jlen, view(lnz, (jlpnt + nj):length(lnz)), jlen)
