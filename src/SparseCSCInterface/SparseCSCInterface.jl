@@ -192,11 +192,19 @@ end
 Solves linear system defined with sparse solver and provides the solution in rhs.
 """
 function solve!(s::SparseSolver{IT,FT}, rhs) where {IT,FT}
+    return _solve!(s, rhs, rhs)
+end
+
+function _solve!(s::SparseSolver, rhs, dest)
+    if !s._inmatrixdone && !iszero(s.slvr.errflag)
+        throw(LinearAlgebra.ZeroPivotException(s.slvr.errflag))
+    end
     findorder!(s) || error("Finding Order.")
     symbolicfactor!(s) || error("Symbolic Factorization.")
     inmatrix!(s) || error("Matrix input.")
     factor!(s) || error("Numerical Factorization.")
-    triangularsolve!(s,rhs) || error("Triangular Solve.")
+    dest === rhs || (dest .= rhs)
+    triangularsolve!(s, dest) || error("Triangular Solve.")
     return true
 end
 
@@ -204,7 +212,15 @@ end
 # SparspakLU
 
 """
-    sparspaklu(m::SparseMatrixCSC; factorize=true) -> lu::SparseSolver
+    LinearAlgebra.issuccess(lu::SparseSolver)
+
+Return `true` if numerical factorization completed successfully. A deferred
+or failed factorization returns `false`.
+"""
+LinearAlgebra.issuccess(lu::SparseSolver) = lu._factordone
+
+"""
+    sparspaklu(m::SparseMatrixCSC; factorize=true, check=true) -> lu::SparseSolver
 
 If `factorize==true`, calculate LU factorization using Sparspak. Steps
 are `findorder`, `symbolicfactor`, `factor`.
@@ -213,25 +229,31 @@ If   `factorize==false`,   ordering,    symbolic   factorization   and
 factorization are delayed to a subsequent call to `sparspaklu!`.
 
 Returns  a  `SparseSolver` instance in the respective state, 
-which has methods for `LinearAlgebra.ldiv!` and "backslash".
+which has methods for `LinearAlgebra.ldiv!` and "backslash". A zero pivot within
+a supernode throws `LinearAlgebra.ZeroPivotException`, even if the full matrix
+is nonsingular. With `check=false`, inspect `LinearAlgebra.issuccess(lu)` before
+solving. A zero pivot returns an unsuccessful factorization.
 """
-function sparspaklu(m::SparseArrays.SparseMatrixCSC{FT,IT};factorize=true) where {FT,IT}
+function sparspaklu(m::SparseArrays.SparseMatrixCSC{FT, IT}; factorize = true, check = true) where {FT, IT}
     lu=SparseSolver(m)
     if factorize
         findorder!(lu) || error("Finding Order.")
         symbolicfactor!(lu) || error("Symbolic Factorization.")
         inmatrix!(lu) || error("Matrix input.")
-        factor!(lu) || error("Numerical Factorization.")
+        factor!(lu; check)
     end
     lu
 end
 
 
 """
-    sparspaklu!(lu::SparseSolver, m::SparseMatrixCSC; allow_pattern_change=true) -> lu::SparseSolver
+    sparspaklu!(lu::SparseSolver, m::SparseMatrixCSC; allow_pattern_change=true, check=true) -> lu::SparseSolver
 
 Calculate LU factorization of a sparse matrix `m`, reusing ordering and symbolic
-factorization `lu`, if that was previously calculated.
+factorization `lu`, if that was previously calculated. A zero pivot within a
+supernode throws `LinearAlgebra.ZeroPivotException` by default. With
+`check=false`, use `LinearAlgebra.issuccess(lu)` to check for a zero pivot
+before solving. A later call can reuse the symbolic factorization.
 
 If `allow_pattern_change = true` (the default) the sparse matrix `m` may have a nonzero pattern
 different to that of the matrix used to create the LU factorization `lu`, in which case the ordering
@@ -244,7 +266,7 @@ If `lu` has not been factorized (ie it has just been created with option `factor
 `lu` is always updated from `m` and `allow_pattern_change` is ignored.
 
 """
-function sparspaklu!(lu::SparseSolver{IT,FT}, m::SparseArrays.SparseMatrixCSC{FT,IT}; allow_pattern_change=true) where {FT,IT}
+function sparspaklu!(lu::SparseSolver{IT, FT}, m::SparseArrays.SparseMatrixCSC{FT, IT}; allow_pattern_change = true, check = true) where {FT, IT}
    
     pattern_changed = (SparseArrays.getcolptr(m) != SparseArrays.getcolptr(lu.p)) || (SparseArrays.getrowval(m) != SparseArrays.getrowval(lu.p))
 
@@ -263,7 +285,7 @@ function sparspaklu!(lu::SparseSolver{IT,FT}, m::SparseArrays.SparseMatrixCSC{FT
     lu._factordone = false
     lu._trisolvedone = false
     inmatrix!(lu) || error("Matrix input.")
-    factor!(lu) || error("Numerical Factorization.")
+    factor!(lu; check)
     lu
 end
 
@@ -273,10 +295,13 @@ end
 Left division for SparseSolver.
 
 The solution is returned in `u`. The right hand side vector is `v`.
+A zero pivot throws `ZeroPivotException` before writing to `u`.
+After a failed factorization, call `sparspaklu!` with an updated matrix before solving.
 """
 function LinearAlgebra.ldiv!(u, lu::SparseSolver{IT,FT}, v) where {IT,FT}
-    u.=v
-    return LinearAlgebra.ldiv!(lu, u)
+    _solve!(lu, v, u) || error("Triangular Solve.")
+    lu._trisolvedone = false
+    return u
 end
 
 """
@@ -287,9 +312,7 @@ Overwriting left division for SparseSolver.
 The solution is returned in `v`, which is also the right hand side vector.
 """
 function LinearAlgebra.ldiv!(lu::SparseSolver{IT,FT}, v) where {IT,FT}
-    solve!(lu, v) || error("Triangular Solve.")
-    lu._trisolvedone = false
-    v
+    return LinearAlgebra.ldiv!(v, lu, v)
 end
 
 """
