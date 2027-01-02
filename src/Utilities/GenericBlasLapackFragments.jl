@@ -63,6 +63,7 @@ Base.setindex!(A::StridedReshape,v,i)= @inbounds A.v[i]=v
 function ggetrf!(m,n,a::AbstractVector{FT},lda,ipiv) where FT
 
     minmn = min(m,n)
+    info = zero(minmn)
     A=StridedReshape(a,lda)
     
     begin
@@ -94,6 +95,8 @@ function ggetrf!(m,n,a::AbstractVector{FT},lda,ipiv) where FT
                 for i = k+1:m
                     A[i,k] *= Akkinv
                 end
+            elseif info == 0
+                info = oftype(info, k)
             end
             # Update the rest
             for j = k+1:n
@@ -103,7 +106,7 @@ function ggetrf!(m,n,a::AbstractVector{FT},lda,ipiv) where FT
             end
         end
     end
-    0
+    return info
 end
 
 

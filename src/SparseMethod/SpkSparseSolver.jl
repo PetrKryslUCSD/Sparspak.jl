@@ -200,13 +200,16 @@ function inmatrix!(s::SparseSolver{IT}) where {IT}
 end
 
 """
-    factor!(s::SparseSolver{IT}) where {IT}
+    factor!(s::SparseSolver{IT}; check = true) where {IT}
 
 Numerical factorization of the coefficient matrix.
 
-Numerical factorization invalidates the triangular solve.
+Numerical factorization invalidates the triangular solve. A zero pivot within a
+supernode throws `LinearAlgebra.ZeroPivotException` by default. With
+`check = false`, it returns `false` on a zero pivot. Reload the matrix with
+`inmatrix!` before retrying a failed factorization.
 """
-function factor!(s::SparseSolver{IT}) where {IT}
+function factor!(s::SparseSolver{IT}; check = true) where {IT}
     @debug "factor! done? $(s._factordone)"
     if (s._factordone) 
         return true
@@ -217,13 +220,11 @@ function factor!(s::SparseSolver{IT}) where {IT}
     end
 
     s._trisolvedone = false
-    _factor!(s.slvr)
-    if (s.slvr.errflag == 0) 
-        s._factordone = true
-        return true
-    else
-        return false
-    end
+    s._inmatrixdone = false
+    _factor!(s.slvr; check) || return false
+    s._inmatrixdone = true
+    s._factordone = true
+    return true
 end
 
 """

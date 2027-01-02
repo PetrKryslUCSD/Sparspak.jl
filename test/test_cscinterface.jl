@@ -251,3 +251,114 @@ for IT in (Int32, Int64)
 end
 
 end
+
+module csc_lu_zero_pivot
+    using Test
+    using LinearAlgebra
+    using SparseArrays
+    using Sparspak
+    using Sparspak.SpkProblem: inbi!, insparse!
+    using Sparspak.SpkSparseSolver: SparseSolver, factor!, findorder!, inmatrix!,
+        solve!, symbolicfactor!, triangularsolve!
+
+    @testset "First zero pivot in sparse LU" begin
+        A = spdiagm(-1 => ones(3), 1 => ones(3))
+        b = ones(4)
+        shifted = A + 2I
+        x = [0.4, 0.2, 0.2, 0.4]
+
+        @test det(Matrix(A)) == 1
+        @test A * [0, 1, 1, 0] == b
+
+        @testset "Eager and deferred factorization" begin
+            for M in (A, SparseMatrixCSC{Float64, Int32}(A), BigFloat.(A))
+                @test_throws ZeroPivotException(1) sparspaklu(M)
+                @test !issuccess(sparspaklu(M; check = false))
+            end
+            @test_throws ZeroPivotException sparspaklu(spdiagm(0 => [1.0, 0.0]))
+            @test_throws ZeroPivotException sparspaklu(spzeros(1, 1))
+            for T in (Float64, BigFloat)
+                @test_throws ZeroPivotException(2) sparspaklu(sparse(ones(T, 2, 2)))
+            end
+
+            F = sparspaklu(A; factorize = false)
+            @test !issuccess(F)
+            @test sparspaklu!(F, A; check = false) === F
+            @test !issuccess(F)
+            @test_throws ZeroPivotException(1) F \ b
+            @test_throws ZeroPivotException(1) sparspaklu!(F, A)
+            @test_throws ZeroPivotException(1) solve!(F, copy(b))
+            @test_throws ZeroPivotException(1) F \ b
+            @test_throws ZeroPivotException(1) ldiv!(F, copy(b))
+            @test_throws ZeroPivotException(1) ldiv!(similar(b), F, b)
+            @test_throws ZeroPivotException(1) F \ (2b)
+        end
+
+        @testset "Failed solve preserves the destination" begin
+            bad = copy(shifted)
+            for i in axes(bad, 1)
+                bad[i, i] = 0
+            end
+            F = sparspaklu(bad; factorize = false)
+            dest = fill(-42.0, length(b))
+            @test_throws ZeroPivotException(1) ldiv!(dest, F, b)
+            @test dest == fill(-42.0, length(b))
+            @test !issuccess(F)
+
+            # The matrix is numerically valid now, but the failed factorization
+            # must remain failed until explicitly refactorized.
+            copyto!(nonzeros(bad), nonzeros(shifted))
+            @test_throws ZeroPivotException(1) ldiv!(dest, F, 2b)
+            @test dest == fill(-42.0, length(b))
+            @test issuccess(sparspaklu!(F, bad; check = false))
+            @test ldiv!(dest, F, b) ≈ x
+        end
+
+        @testset "Staged Problem interface" begin
+            p = Sparspak.Problem.Problem(4, 4)
+            insparse!(p, A)
+            for i in eachindex(b)
+                inbi!(p, i, b[i])
+            end
+            S = SparseSolver(p)
+            @test findorder!(S) && symbolicfactor!(S) && inmatrix!(S)
+            @test !factor!(S; check = false)
+            @test !issuccess(S)
+            @test inmatrix!(S)
+            @test_throws ZeroPivotException(1) factor!(S)
+            @test_throws ErrorException("Sequence error. Factorization not done yet.") triangularsolve!(S)
+            @test_throws ZeroPivotException(1) solve!(S)
+        end
+
+        @testset "Same-pattern recovery and multiple right hand sides" begin
+            F = sparspaklu(shifted)
+            @test F \ b ≈ x
+            zero_diagonal = copy(shifted)
+            for i in axes(A, 1)
+                zero_diagonal[i, i] = 0.0
+            end
+            @test nnz(zero_diagonal) == nnz(shifted)
+            @test issuccess(F)
+            @test sparspaklu!(F, zero_diagonal; allow_pattern_change = false, check = false) === F
+            @test !issuccess(F)
+            @test_throws ErrorException sparspaklu!(F, A; allow_pattern_change = false, check = false)
+            @test issuccess(sparspaklu!(F, shifted; check = false))
+            @test_throws ZeroPivotException(1) sparspaklu!(F, zero_diagonal; allow_pattern_change = false)
+            @test_throws ZeroPivotException(1) F \ b
+            @test sparspaklu!(F, shifted; allow_pattern_change = false) === F
+            @test issuccess(F)
+
+            B = hcat(b, 2b)
+            Y = similar(B)
+            @test ldiv!(view(Y, :, 1), F, view(B, :, 1)) ≈ x
+            copyto!(view(Y, :, 2), view(B, :, 2))
+            @test ldiv!(F, view(Y, :, 2)) ≈ 2x
+            @test shifted * Y ≈ B
+
+            C = shifted + im * I
+            expected = ComplexF64[1 + 2im, 3 - im, -1im, 4 + 3im]
+            rhs = C * expected
+            @test sparspaklu(C) \ rhs ≈ expected
+        end
+    end
+end # module
